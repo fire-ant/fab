@@ -15,6 +15,9 @@ source = "fab-dev"
 [modules.factory]
 source = "factory"
 
+[modules.toolbox]
+source = "toolbox"
+
 # Go tests, one check per test: `dagger check go --go-test=TestUIEmbedsDist`.
 [modules.go]
 # From v0.7.1 a failed package runs again on the next check; before, its

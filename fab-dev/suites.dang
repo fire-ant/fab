@@ -319,6 +319,7 @@ let probeNames: [String!]! = [
   "provenance",
   "holder-loads-factory",
   "holder-spawns-builder",
+  "toolbox",
   "prompt-queue",
   "leased-push",
   "review-spawn",
@@ -385,6 +386,7 @@ let runProbe(source: Workspace!, name: String!): Void {
     "holder-loads-factory" => print(runHolderLoadsFactory(source, null))
     # The factory spawns a builder with working tools, under a recorded model.
     "holder-spawns-builder" => print(runHolderSpawnsBuilder(source, null))
+    "toolbox" => probeToolbox
     # The prompt queue end to end.
     "prompt-queue" => print(runPromptQueueProbe(source, null))
     # GitRef.push leased delivery against a local Git HTTP fixture.
@@ -475,6 +477,31 @@ let runProbe(source: Workspace!, name: String!): Void {
 
 # The probes' runs, shared with FabDev's functions of the same names, which
 # take an engineRef to try one against a dagger/dagger commit.
+
+let probeToolbox: Void {
+  let fixture = directory
+    .withNewFile("README.md", "fab toolbox fixture")
+    .withNewFile(".env", "PRIVATE=fixture")
+    .asWorkspace
+  let command = '''
+    test "$(id -u)" = 65534
+    test ! -e .env
+    test -z "${DAGGER_SESSION_TOKEN:-}"
+    fd -q README
+    rg -q 'fab toolbox fixture' README.md
+    python -V
+    jq -n 'true'
+    touch scratch-only
+    exit 7
+  '''
+  let result = Dagger.toolbox.check(source: fixture, args: ["sh", "-ec", command])
+  if (result.exitCode != 7 or !result.stdout.contains("Python")) {
+    raise `toolbox check failed: ${result.exitCode} ${result.stderr}`
+  }
+  let next = Dagger.toolbox.check(source: fixture, args: ["test", "!", "-e", "scratch-only"])
+  if (next.exitCode != 0) { raise "toolbox changes reached the next check" }
+  null
+}
 
 let runLiveIndex(source: Workspace!): String! {
   container

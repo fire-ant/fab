@@ -74,6 +74,16 @@ per-remote user config also applies. Only use trusted repos: modules can
 supply prompts and run code. Independent tools with credentials can write
 even when the agent's `gh` tools are read-only.
 
+## Shared tools for repository agents
+
+Builders, reviewers, and reporters can call the toolbox's `check` tool. It uses
+a shared Ubuntu 26.04 image with a small set of development tools drawn from
+[t3os](https://github.com/pingdotgg/t3os/blob/d40d76f0d684dceb67251a382da00bfffab57d78/stick/root/usr/local/lib/t3os/packages.sh),
+including Bash, Make, Git, ripgrep, fd, jq, Python, and SQLite. Each check runs as
+an unprivileged user on a disposable workspace copy. File edits still go through
+the editor. Keep language runtimes, build dependencies, and browser tooling in
+the target repo's own Dagger modules so they match its build and CI.
+
 ## Decide what needs approval
 
 Check the generated `[[prompts.rules]]` before starting work. By default

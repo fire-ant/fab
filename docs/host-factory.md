@@ -2,9 +2,9 @@
 
 Fab keeps one private SQLite ledger and one Dagger session per workstream. The chief can review incoming TASK notes in **Notes** or with its ready-work tool. Start work from Fab after choosing a trusted repository and reviewing the brief. Starting a workstream, answering a decision, and approving AWS activity remain owner actions.
 
-## Connect Dagger subscriptions
+## Connect Codex subscriptions
 
-Use Dagger v1.0.0 and native subscription OAuth. Start `dagger agent`, run `/setup`, and choose Codex or Claude Code subscription sign-in. Complete sign-in with the desired account. Keep the files outside the checkout with mode `0600`.
+Use Dagger v1.0.0 and its Codex subscription OAuth. Start `dagger agent`, run `/setup`, and choose **OpenAI Codex (ChatGPT subscription)**. Complete sign-in with the desired account. Keep the files outside the checkout with mode `0600`.
 
 ```sh
 install -d -m 700 "$HOME/.config/fab/dagger"
@@ -21,7 +21,7 @@ Run Fab's control session with the default Dagger config. Use `--host-config` to
 "team-b" = "/absolute/path/to/team-b.toml"
 ```
 
-Routing is explicit. Within a workstream, one login per provider is active. All stages inherit the holder's credentials. The chief uses the control session's login by default. Fab's account selection does not balance quotas across accounts.
+All workstream stages inherit the holder's credentials. The chief uses the control session's login by default. For a Codex-only setup, keep Codex as the sole enabled provider in these configs. Fab's account selection does not balance quotas across accounts.
 
 ## Give a workstream an AWS role
 

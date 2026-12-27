@@ -1,0 +1,45 @@
+"""
+Shared Linux tooling for running repository checks.
+"""
+type Toolbox {
+  "A cached Ubuntu container with common command-line development tools."
+  base: Container! {
+    container.from("ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd")
+      .withExec(["sh", "-ec", '''
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          build-essential ca-certificates curl fd-find file git jq \
+          python-is-python3 python3 python3-venv ripgrep sqlite3 unzip
+        ln -s /usr/bin/fdfind /usr/local/bin/fd
+        rm -rf /var/lib/apt/lists/*
+      '''])
+      .withEnvVariable("HOME", "/tmp")
+      .withUser("65534:65534")
+  }
+
+  "Give a repository agent access to the shared environment."
+  agent(base: LLM!): LLM! {
+    base.withTools(currentNode, except: ["base", "agent"])
+  }
+
+  """
+  Run a check in a disposable copy of the current workspace. Use repository
+  checks for project-specific runtimes and Editor for persistent changes.
+  The command takes an argument list and has two minutes to finish.
+  """
+  check(source: Workspace!, args: [String!]!): WorkspaceCheck! {
+    if (args.isEmpty) { raise "provide a command and its arguments" }
+    let files = source.directory(".", exclude: [".git", "**/.git", ".env", "**/.env", ".env.local", "**/.env.local"])
+    let result = base
+      .withDirectory("/workspace", files, owner: "65534:65534")
+      .withWorkdir("/workspace")
+      .withExec(["timeout", "--kill-after=5s", "120s"] + args, expect: ReturnType.ANY, disableDaggerInDagger: true)
+    WorkspaceCheck(exitCode: result.exitCode, stdout: result.stdout.truncate(16000), stderr: result.stderr.truncate(8000))
+  }
+}
+
+type WorkspaceCheck {
+  exitCode: Int!
+  stdout: String!
+  stderr: String!
+}

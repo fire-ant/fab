@@ -35,3 +35,7 @@ engineVersion = "v1.0.0"
 [[dependencies]]
   name = "fab"
   source = "../fabapi"
+
+[[dependencies]]
+  name = "toolbox"
+  source = "../toolbox"

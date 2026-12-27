@@ -36,3 +36,8 @@ engineVersion = "latest"
 [[dependencies]]
   name = "contributor"
   source = "github.com/vito/agents/contributor@322af2b1bd70168d4f02790e80e902518eb307fc"
+
+# Shared command-line tooling for repository agents.
+[[dependencies]]
+  name = "toolbox"
+  source = "../toolbox"

@@ -131,7 +131,8 @@ type Factory {
       "report" => environments.report
       else => raise `unknown agent stage ${stage}`
     }
-    builderGithub.readonly(repoBase(base, target, environment, toolsWs))
+    let project = repoBase(base, target, environment, toolsWs)
+    Dagger.toolbox.agent(base: builderGithub.readonly(project))
   }
 
   # fab's agent modules; see toolsWorkspace.
