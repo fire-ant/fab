@@ -122,6 +122,7 @@ view model =
                     ]
                 ]
             ]
+        , Html.node "fab-web-push" [] []
         ]
             ++ (model.phone |> Maybe.map phoneSection |> Maybe.map List.singleton |> Maybe.withDefault [])
     }

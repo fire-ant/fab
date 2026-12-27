@@ -167,6 +167,18 @@ CREATE TABLE IF NOT EXISTS attention_notifications (
 	id TEXT PRIMARY KEY,
 	sent_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS web_push_keys (
+	origin TEXT PRIMARY KEY,
+	public_key TEXT NOT NULL,
+	private_key TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS web_push_subscriptions (
+	origin TEXT NOT NULL,
+	endpoint TEXT NOT NULL,
+	subscription TEXT NOT NULL,
+	seen TEXT NOT NULL DEFAULT '[]',
+	PRIMARY KEY (origin, endpoint)
+);
 `
 
 // submitIntake is create-only. The receipt outlives note edits and deletion.
@@ -255,6 +267,9 @@ func StartHostIntegrations(ctx context.Context, r *Runner, cfg HostConfig) func(
 	}
 	if cfg.Push.Token != "" {
 		start("phone notifications", func(ctx context.Context) error { return client.notifyNeeds(ctx, r, cfg.Push) })
+	}
+	if r.webPush != nil {
+		start("web push", r.webPush.notifyNeeds)
 	}
 	return func() {
 		cancel()

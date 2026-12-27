@@ -53,6 +53,7 @@ type Runner struct {
 	chiefStart    sync.Mutex // publish worker with accepted turn
 	chiefs        sync.Map   // conversation id -> current worker
 	linearCatalog atomic.Pointer[linearCatalog]
+	webPush       *webPush
 	Sessions      Sessions // released when a workstream ends, if set
 	ReportsDir    string
 	// AttachmentsDir keeps the images builders' pull request plans

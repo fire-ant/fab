@@ -85,7 +85,9 @@ tailscale serve --bg --https=8444 http://127.0.0.1:7071
 
 On the laptop, open **Settings → Phone access** and scan the QR code with Tailscale active on the phone. Set `--tailnet-device` to the phone's Tailscale IPv4 and IPv6 addresses to restrict remote access to that device. Include the laptop's Tailscale addresses if you also want to open the Serve URL from the laptop itself. With no device addresses configured, the remote listener allows devices signed in as the configured owner. Use HTTP Serve so it forwards the verified identity and peer address. The main listener remains available to local CLI clients and Dagger callbacks.
 
-For phone push, subscribe to a private ntfy topic on the phone and give Fab a publish token. Add this to the same private configuration file.
+For Web Push on an iPhone, open the Tailnet URL in Safari, add Fab to the Home Screen with **Open as Web App**, and launch it from the icon. In **Settings → Notifications**, tap **Enable notifications**, accept the iOS permission, then tap **Send test notification**. New questions and approval prompts send a private count, and tapping an alert opens the relevant workstream, conversation, or **Needs you** in Fab. The badge updates when push arrives or when Fab is open. Enable Tailscale to use the links and controls.
+
+For phone push through ntfy, subscribe to a private topic on the phone and give Fab a publish token. Add this to the same private configuration file.
 
 ```toml
 [push]

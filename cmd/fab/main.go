@@ -346,7 +346,11 @@ func serve(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		remote, err := fab.TailnetHandler(handler, *tailHost, *tailLogin, tailDevices...)
+		phone, err := r.WebPushHandler(ctx, handler, *tailHost)
+		if err != nil {
+			return err
+		}
+		remote, err := fab.TailnetHandler(phone, *tailHost, *tailLogin, tailDevices...)
 		if err != nil {
 			return err
 		}

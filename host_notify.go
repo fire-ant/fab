@@ -40,27 +40,40 @@ func (cfg PushConfig) validate() error {
 	return nil
 }
 
-// Send only a count and a link. Fab keeps the questions and inputs private.
-func (h hostHTTP) notifyNeeds(ctx context.Context, r *Runner, cfg PushConfig) error {
+func (r *Runner) attentionNeeds(ctx context.Context) ([]Need, error) {
 	questions, err := r.Store.Questions(ctx, "", true)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	prompts, err := r.Store.Prompts(ctx, PromptQuery{Pending: true})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	index, err := r.Store.NoteIndex(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	urgent, other := index.Needs(questions, prompts)
+	return slices.Concat(urgent, other), nil
+}
+
+func attentionKey(need Need) string {
+	key := need.Kind + ":" + need.ID + ":" + need.At.UTC().Format(timeFormat)
+	if need.Note != nil {
+		key += fmt.Sprintf(":%d", need.Note.Rev)
+	}
+	return key
+}
+
+// Send only a count and a link. Fab keeps the questions and inputs private.
+func (h hostHTTP) notifyNeeds(ctx context.Context, r *Runner, cfg PushConfig) error {
+	needs, err := r.attentionNeeds(ctx)
+	if err != nil {
+		return err
+	}
 	var pending []string
-	for _, need := range slices.Concat(urgent, other) {
-		key := need.Kind + ":" + need.ID + ":" + need.At.UTC().Format(timeFormat)
-		if need.Note != nil {
-			key += fmt.Sprintf(":%d", need.Note.Rev)
-		}
+	for _, need := range needs {
+		key := attentionKey(need)
 		var found int
 		if err := r.Store.db.QueryRowContext(ctx, "SELECT count(*) FROM attention_notifications WHERE id = ?", key).Scan(&found); err != nil {
 			return err

@@ -202,6 +202,16 @@ func webHandlers(mux *http.ServeMux, web fs.FS, cursor func(context.Context) (in
 	mux.HandleFunc("GET /settings", page)
 	mux.HandleFunc("GET /memory", page)
 	mux.HandleFunc("GET /how-it-works", page)
+	mux.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		http.ServeFileFS(w, r, web, "service-worker.js")
+	})
+	mux.HandleFunc("GET /static/fab.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "application/manifest+json")
+		http.ServeFileFS(w, r, web, "fab.webmanifest")
+	})
 	static := http.StripPrefix("/static/", http.FileServerFS(web))
 	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The assets keep their names across builds: revalidate them.

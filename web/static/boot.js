@@ -279,6 +279,7 @@ document.addEventListener('keydown', e => {
 });
 
 import './viewer.js';
+import { refreshPushBadge } from './web-push.js';
 
 // Native popovers handle Escape and outside clicks. Also dismiss on SPA
 // navigation and when tabbing out into the page underneath the history.
@@ -697,6 +698,7 @@ document.addEventListener('keydown', e => {
           // Live catches up the chat index. The new stream has no cursor,
           // so refresh the current page too, once we're listening again.
           app.ports.live.send(true);
+          refreshPushBadge();
           app.ports.questionChange.send("");
           if (catchUp) {
             catchUp = false;
@@ -719,6 +721,7 @@ document.addEventListener('keydown', e => {
             app.ports.questionChange.send('');
           }
           app.ports.feed.send(e.type || "message");
+          refreshPushBadge();
         };
         // A new consumer can write several events in the same batch.
         let needsTimer;
