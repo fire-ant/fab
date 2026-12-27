@@ -4,8 +4,8 @@ module Page.Settings exposing (Model, Msg, init, update, view)
 -}
 
 import Api exposing (CatalogModel, Models)
-import Html exposing (Html, div, form, h1, text)
-import Html.Attributes exposing (attribute, class, disabled, type_)
+import Html exposing (Html, a, div, form, h1, img, text)
+import Html.Attributes exposing (alt, attribute, class, disabled, height, href, src, type_, width)
 import Html.Events exposing (onSubmit)
 import Icon
 import ModelPicker
@@ -19,6 +19,7 @@ type alias Model =
     , catalog : List CatalogModel
     , search : Models.Search
     , status : Status
+    , phone : Maybe { url : String, qr : String }
     }
 
 
@@ -32,6 +33,7 @@ type Status
 type Msg
     = GotDefaults (Result Api.Error Models)
     | GotModels (Result Api.Error (List CatalogModel))
+    | GotPhone (Result Api.Error (Maybe { url : String, qr : String }))
     | Search Models.Search
     | Choose Models.Search String Api.ModelChoice
     | Save
@@ -40,8 +42,8 @@ type Msg
 
 init : ( Model, Cmd Msg )
 init =
-    ( { saved = Nothing, choice = Api.engineModels, catalog = [], search = Models.closed, status = Editing }
-    , Cmd.batch [ Api.getDefaultModels GotDefaults, Api.getModels GotModels ]
+    ( { saved = Nothing, choice = Api.engineModels, catalog = [], search = Models.closed, status = Editing, phone = Nothing }
+    , Cmd.batch [ Api.getDefaultModels GotDefaults, Api.getModels GotModels, Api.getPhone GotPhone ]
     )
 
 
@@ -59,6 +61,9 @@ update msg model =
 
         GotModels (Err e) ->
             ( { model | status = Failed ("Cannot load models: " ++ e.message) }, Cmd.none )
+
+        GotPhone result ->
+            ( { model | phone = Result.withDefault Nothing result }, Cmd.none )
 
         Search search ->
             ( { model | search = search }, Cmd.none )
@@ -118,4 +123,18 @@ view model =
                 ]
             ]
         ]
+            ++ (model.phone |> Maybe.map phoneSection |> Maybe.map List.singleton |> Maybe.withDefault [])
     }
+
+
+phoneSection : { url : String, qr : String } -> Html Msg
+phoneSection phone =
+    Ui.section { icon = Icon.externalLink, title = "Phone access", count = Nothing, aside = [] }
+        [ div [ class "phone-access row" ]
+            [ img [ src phone.qr, width 216, height 216, alt "QR code for the private Fab dashboard" ] []
+            , div [ class "section" ]
+                [ div [] [ text "Connect your phone to Tailscale, then scan this code." ]
+                , a [ href phone.url ] [ text phone.url ]
+                ]
+            ]
+        ]

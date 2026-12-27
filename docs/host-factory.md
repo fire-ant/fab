@@ -66,6 +66,8 @@ label = "Factory Ready"
 
 Leave `teams` and `label` out for personal intake only. Imports are snapshots under `inbox/linear` keyed by issue UUID. Follow the source link for current scope before starting. Changes in Linear never overwrite Fab notes, recreate dismissed items, or start work automatically.
 
+Open **Linear** in Fab to filter eligible issues and linked workstreams by initiative, project, and team. The view refreshes from the same poll and follows shared projects, nested initiatives and subteams. **Start…** opens Fab's composer for an eligible task so you can review the brief and select a repository. Issues linked to existing workstreams remain visible when they leave intake, as long as the API key can still read them.
+
 ## Open Fab from a phone
 
 Keep Fab's main listener on loopback. Run Tailscale Serve against the **separate** Fab Tailnet listener. Use your exact Tailscale login and the full HTTPS host including the port when it is not 443.
@@ -74,12 +76,13 @@ Keep Fab's main listener on loopback. Run Tailscale Serve against the **separate
 DAGGER_CONFIG="$HOME/.config/fab/dagger/default.toml" \
 dagger api with-session fab serve --workspace . --host-config "$HOME/.config/fab/host.toml" \
   --slack-socket "$FAB_HOME/slack.sock" --tailnet-listen 127.0.0.1:7071 \
-  --tailnet-host machine.example.ts.net:8444 --tailnet-login owner@example.com
+  --tailnet-host machine.example.ts.net:8444 --tailnet-login owner@example.com \
+  --tailnet-device 100.64.0.42 --tailnet-device fd7a:115c:a1e0::42
 
 tailscale serve --bg --https=8444 http://127.0.0.1:7071
 ```
 
-Open that HTTPS URL with Tailscale active on the phone. The remote listener requires the signed-in owner's identity from Serve. The main listener remains available to local CLI clients and Dagger callbacks.
+On the laptop, open **Settings → Phone access** and scan the QR code with Tailscale active on the phone. Set `--tailnet-device` to the phone's Tailscale IPv4 and IPv6 addresses to restrict remote access to that device. Include the laptop's Tailscale addresses if you also want to open the Serve URL from the laptop itself. With no device addresses configured, the remote listener allows devices signed in as the configured owner. Use HTTP Serve so it forwards the verified identity and peer address. The main listener remains available to local CLI clients and Dagger callbacks.
 
 For phone push, subscribe to a private ntfy topic on the phone and give Fab a publish token. Add this to the same private configuration file.
 

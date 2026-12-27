@@ -44,40 +44,20 @@ func (h hostHTTP) pollLinear(ctx context.Context, r *Runner, cfg LinearConfig) e
 	if err != nil {
 		return err
 	}
-	first := int64(50)
-	var after *string
-	for {
-		page, err := client.IssuesFiltered(ctx, &first, after, filter)
-		if err != nil {
-			return fmt.Errorf("list Linear issues: %w", err)
-		}
-		for _, item := range page.Nodes {
-			if item == nil || item.ID == "" || strings.Contains(item.ID, "/") {
-				return errors.New("Linear returned an invalid issue ID")
-			}
-			id := "inbox/linear/" + strings.ToLower(item.ID)
-			title := strings.Join(strings.Fields(item.Identifier+" "+item.Title), " ")
-			source := sourceLink(item.URL, "linear.app")
-			if source == "" {
-				return errors.New("Linear returned an invalid issue URL")
-			}
-			body := title + "\n\nLinear issue: " + source
-			if item.Description != nil && strings.TrimSpace(*item.Description) != "" {
-				body += "\n\n" + quotedSource(*item.Description)
-			}
-			if err := r.submitIntake(ctx, NoteInput{ID: id, Kind: "TASK", Text: body, Labels: []string{"linear-intake"}}); err != nil {
-				return fmt.Errorf("import Linear task: %w", err)
-			}
-		}
-		info := page.PageInfo
-		if !info.HasNextPage {
-			return nil
-		}
-		if info.EndCursor == nil || *info.EndCursor == "" || (after != nil && *info.EndCursor == *after) {
-			return errors.New("Linear did not advance the cursor")
-		}
-		after = info.EndCursor
+	issues, err := readLinearIssues(ctx, h, cfg.APIKey, filter, false)
+	if err != nil {
+		return err
 	}
+	for _, issue := range issues {
+		body := strings.Join(strings.Fields(issue.Identifier+" "+issue.Title), " ") + "\n\nLinear issue: " + issue.URL
+		if strings.TrimSpace(issue.Description) != "" {
+			body += "\n\n" + quotedSource(issue.Description)
+		}
+		if err := r.submitIntake(ctx, NoteInput{ID: linearNotePrefix + issue.ID, Kind: "TASK", Text: body, Labels: []string{"linear-intake"}}); err != nil {
+			return fmt.Errorf("import Linear task: %w", err)
+		}
+	}
+	return h.refreshLinearCatalog(ctx, r, cfg.APIKey, issues)
 }
 
 func linearIntakeFilter(viewerID string, cfg LinearConfig) (*linear.IssueFilter, error) {

@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -121,17 +122,40 @@ func providerEnv(key string) bool {
 
 // TailnetHandler is for a separate loopback listener behind Tailscale Serve.
 // Keep the original listener for local clients and Dagger callbacks.
-func TailnetHandler(next http.Handler, host, login string) (http.Handler, error) {
+func TailnetHandler(next http.Handler, host, login string, devices ...string) (http.Handler, error) {
 	if host == "" || login == "" {
 		return nil, errors.New("tailnet access requires a host and Tailscale user login")
+	}
+	allowed := make(map[netip.Addr]bool, len(devices))
+	v4 := netip.MustParsePrefix("100.64.0.0/10")
+	v6 := netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+	for _, device := range devices {
+		ip, err := netip.ParseAddr(device)
+		if err != nil || ip.Zone() != "" || (!v4.Contains(ip) && !v6.Contains(ip)) {
+			return nil, errors.New("each tailnet device must be a Tailscale IP address")
+		}
+		allowed[ip] = true
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, _, err := net.SplitHostPort(r.RemoteAddr)
 		identity := r.Header.Values("Tailscale-User-Login")
 		if err != nil || !net.ParseIP(ip).IsLoopback() || !strings.EqualFold(r.Host, host) ||
-			len(identity) != 1 || identity[0] != login {
+			len(identity) != 1 || identity[0] != login || len(r.Header.Values("Tailscale-Funnel-Request")) != 0 {
 			http.Error(w, "Tailscale access denied", http.StatusForbidden)
 			return
+		}
+		if len(allowed) > 0 {
+			// HTTP Serve replaces this header with the authenticated peer address.
+			forwarded := r.Header.Values("X-Forwarded-For")
+			if len(forwarded) != 1 {
+				http.Error(w, "Tailscale access denied", http.StatusForbidden)
+				return
+			}
+			peer, err := netip.ParseAddr(forwarded[0])
+			if err != nil || !allowed[peer] {
+				http.Error(w, "Tailscale access denied", http.StatusForbidden)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	}), nil
@@ -226,6 +250,7 @@ func StartHostIntegrations(ctx context.Context, r *Runner, cfg HostConfig) func(
 		})
 	}
 	if cfg.Linear.APIKey != "" {
+		r.linearCatalog.Store(&linearCatalog{})
 		start("Linear intake", func(ctx context.Context) error { return client.pollLinear(ctx, r, cfg.Linear) })
 	}
 	if cfg.Push.Token != "" {

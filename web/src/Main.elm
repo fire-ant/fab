@@ -23,6 +23,7 @@ import Json.Decode as D
 import Page.Conversations as Chats
 import Page.Home as Home
 import Page.HowItWorks as Guide
+import Page.Linear as Linear
 import Page.Findings as Findings
 import NoteReader
 import Page.Notes as Notes
@@ -109,6 +110,7 @@ type Page
     | Conversations Chats.Target Int String
     | Workstream Workstream.Model
     | Notes Notes.Model
+    | Linear Linear.Model
     | Findings Findings.Model
     | Sessions Sessions.Model
     | Usage Usage.Model
@@ -179,6 +181,7 @@ type PageMsg
     | HomeMsg Home.Msg
     | WorkstreamMsg Workstream.Msg
     | NotesMsg Notes.Msg
+    | LinearMsg Linear.Msg
     | FindingsMsg Findings.Msg
     | SessionsMsg Sessions.Msg
     | UsageMsg Usage.Msg
@@ -319,6 +322,9 @@ route shared url coldNote =
     else if notesPath path then
         Notes.init (NoteIndex.filters path coldNote q) |> Tuple.mapBoth Notes (Cmd.map NotesMsg)
 
+    else if path == "/linear" then
+        Linear.init |> Tuple.mapBoth Linear (Cmd.map LinearMsg)
+
     else if path == "/findings" then
         Findings.init (q "scope") (q "q") (q "all" == "1") |> Tuple.mapBoth Findings (Cmd.map FindingsMsg)
 
@@ -427,6 +433,9 @@ reload model =
 
         Notes m ->
             Notes.reload m |> Tuple.mapBoth Notes (Cmd.map NotesMsg) |> setPage model
+
+        Linear _ ->
+            setPage model ( model.page, Cmd.map LinearMsg Linear.reload )
 
         Sessions m ->
             setPage model ( model.page, Cmd.map SessionsMsg (Sessions.reload m) )
@@ -826,6 +835,9 @@ updatePage shared event page =
         ( NotesMsg m, Notes p ) ->
             Notes.update shared m p |> Tuple.mapBoth Notes (Cmd.map NotesMsg)
 
+        ( LinearMsg m, Linear p ) ->
+            ( Linear (Linear.update m p), Cmd.none )
+
         ( FindingsMsg m, Findings p ) ->
             Findings.update shared m p |> Tuple.mapBoth Findings (Cmd.map FindingsMsg)
 
@@ -880,6 +892,9 @@ view model =
 
                 Notes m ->
                     mapDoc (NotesMsg >> OnPage model.visit) (Notes.view model.shared m)
+
+                Linear m ->
+                    mapDoc (LinearMsg >> OnPage model.visit) (Linear.view model.shared m)
 
                 Findings m ->
                     mapDoc (FindingsMsg >> OnPage model.visit) (Findings.view m)
@@ -942,6 +957,7 @@ topbar model =
             [ link Icon.house "Home" "/" (isHome model.page)
             , link Icon.messageCircle "Conversations" "/conversations" (model.chats.active /= Nothing)
             , link Icon.notebookPen "Notes" "/notes" (isNotes model.page)
+            , link Icon.folderTree "Linear" "/linear" (model.url.path == "/linear")
             , link Icon.history "Sessions" "/sessions" (isSessions model.page)
             , link Icon.activity "Usage" "/usage" (model.url.path == "/usage")
             , link Icon.settings "Settings" "/settings" (model.url.path == "/settings")

@@ -158,6 +158,11 @@ func serve(ctx context.Context, args []string) error {
 	tailListen := fs.String("tailnet-listen", "", "separate loopback listener for Tailscale Serve")
 	tailHost := fs.String("tailnet-host", "", "exact HTTPS host served by Tailscale, including any port")
 	tailLogin := fs.String("tailnet-login", "", "Tailscale user login authorized to use the remote UI")
+	var tailDevices []string
+	fs.Func("tailnet-device", "Tailscale IP allowed to use the remote UI (repeat for IPv4 and IPv6)", func(value string) error {
+		tailDevices = append(tailDevices, value)
+		return nil
+	})
 	fs.Parse(args)
 
 	hostSettings, err := fab.LoadHostConfig(*hostConfig)
@@ -176,8 +181,8 @@ func serve(ctx context.Context, args []string) error {
 		if *tailHost == "" || *tailLogin == "" {
 			return errors.New("--tailnet-host and --tailnet-login are required with --tailnet-listen")
 		}
-	} else if *tailHost != "" || *tailLogin != "" {
-		return errors.New("--tailnet-host and --tailnet-login require --tailnet-listen")
+	} else if *tailHost != "" || *tailLogin != "" || len(tailDevices) > 0 {
+		return errors.New("tailnet options require --tailnet-listen")
 	}
 
 	home, err := fabHome()
@@ -335,9 +340,13 @@ func serve(ctx context.Context, args []string) error {
 		hosts = append(hosts, host)
 	}
 	handler := fab.Handler(st, r)
-	srv := &http.Server{Addr: *listen, Handler: fab.AllowHosts(handler, hosts)}
+	local := handler
 	if tail != nil {
-		remote, err := fab.TailnetHandler(handler, *tailHost, *tailLogin)
+		local, err = fab.PhoneQR(handler, *tailHost)
+		if err != nil {
+			return err
+		}
+		remote, err := fab.TailnetHandler(handler, *tailHost, *tailLogin, tailDevices...)
 		if err != nil {
 			return err
 		}
@@ -350,6 +359,7 @@ func serve(ctx context.Context, args []string) error {
 			}
 		}()
 	}
+	srv := &http.Server{Addr: *listen, Handler: fab.AllowHosts(local, hosts)}
 	if *slackSocket != "" {
 		stopSlack, err := fab.ServeSlackIntake(*slackSocket, r)
 		if err != nil {
@@ -539,7 +549,9 @@ func probeFactory(ctx context.Context) error {
 
 	// The fab tunnel the runner passes step: a Host.service ID the factory
 	// constructor takes (lazy: nothing needs to listen for this).
-	var tun struct{ Host struct{ Service struct{ ID string } } }
+	var tun struct {
+		Host struct{ Service struct{ ID string } }
+	}
 	if err := held.Client.Query(ctx, `{ host { service(host: "localhost", ports: [{frontend: 7070, backend: 7070}]) { id } } }`, nil, &tun); err != nil {
 		return fmt.Errorf("host { service }: %w", err)
 	}
@@ -804,7 +816,7 @@ type heldOne struct {
 }
 
 func (h heldOne) Session(context.Context, string) (*fab.Client, error) { return h.c, nil }
-func (h heldOne) Release(string)                                        {}
+func (h heldOne) Release(string)                                       {}
 func (h heldOne) HeldSessions() []fab.HeldRef {
 	return []fab.HeldRef{{Name: h.name, Client: h.c, Info: h.info}}
 }
@@ -816,7 +828,7 @@ func (h heldOne) HeldSession(name string) (*fab.Client, fab.HolderInfo, bool) {
 type single struct{ c *fab.Client }
 
 func (s single) Session(context.Context, string) (*fab.Client, error) { return s.c, nil }
-func (s single) Release(string)                                        {}
+func (s single) Release(string)                                       {}
 
 // hold reports the session fab runs in, as `dagger session` does, and holds
 // it until stdin closes: `dagger api with-session fab hold` is a session

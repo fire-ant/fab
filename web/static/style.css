@@ -503,6 +503,16 @@ button.chat-link { width: 100%; text-align: left; border: none; background: tran
 .section-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13.5px; color: var(--fg); }
 .section-title > .icon { color: var(--fg-faint); font-size: 15px; }
 .section-aside { font-size: 12px; color: var(--fg-faint); display: inline-flex; gap: 8px; align-items: center; }
+.linear-work { max-width: 920px; }
+.linear-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.linear-filters select { min-width: 0; }
+.linear-work > .section { margin-top: 8px; }
+.linear-issues { margin: 0; padding: 0; list-style: none; }
+.linear-issue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; }
+.linear-issue + .linear-issue { border-top: 1px solid var(--border-soft); }
+.linear-issue-title { min-width: 0; overflow-wrap: anywhere; }
+.phone-access { gap: 16px; overflow-wrap: anywhere; }
+.section:has(> .phone-access) { margin-top: 18px; }
 .count {
   display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px;
   border-radius: 999px; background: var(--hover); color: var(--fg-muted); font-size: 11px; font-weight: 600;

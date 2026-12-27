@@ -30,6 +30,11 @@ curl -fsS "$api/brief?scope=fab&fold=decisions"
   the subtree with blocking relationships and leverage. `GET /notes/{id}`
   reads one note. `GET /brief` returns plain text. Omit `fold=decisions`
   for the full scoped brief.
+- `GET /linear` returns `enabled` and the most recent `catalog`. The
+  catalog is null until the first successful poll. It includes `syncedAt`,
+  `initiatives`, `projects`, `teams` and `issues`, with relationships by
+  Linear ID. An issue may include a Fab `note` path, a `workstream` path
+  or its `ready` task (the same shape as `GET /ready`).
 - `POST /workstreams` creates work (201, `workstream`), e.g. the following
   body. `base` defaults to `main`. Pick an available path or the TASK to
   adopt. Optional `stages` lists those to run, by default

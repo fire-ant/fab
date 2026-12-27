@@ -113,6 +113,10 @@ module Api exposing
     , forgetGrant
     , getAgent
     , getBrief
+    , getLinear
+    , getPhone
+    , LinearCatalog
+    , LinearIssue
     , getNeeds
     , getNote
     , getNotes
@@ -145,6 +149,7 @@ module Api exposing
     , notesHref
     , Dependency
     , readHref
+    , startHref
     , hasBody
     , short
     , role
@@ -1993,6 +1998,88 @@ ready =
 getReady : String -> (Result Error (List Ready) -> msg) -> Cmd msg
 getReady inScope =
     get ("/v1/ready" ++ query [ ( "scope", inScope ) ]) (D.field "ready" (D.list ready))
+
+
+startHref : Ready -> String
+startHref r =
+    "/" ++ B.toQuery
+        [ B.string "start" r.id
+        , B.string "title" r.title
+        , B.string "brief" r.brief
+        , B.string "repos" (String.join "," r.repos)
+        , B.string "base" "main"
+        ]
+
+
+type alias LinearCatalog =
+    { syncedAt : Int
+    , initiatives : List { id : String, name : String, url : String, parent : String, team : String }
+    , projects : List { id : String, name : String, url : String, teams : List String, initiatives : List String }
+    , teams : List { id : String, name : String, key : String, parent : String }
+    , issues : List LinearIssue
+    }
+
+
+type alias LinearIssue =
+    { identifier : String
+    , title : String
+    , url : String
+    , team : String
+    , project : String
+    , state : String
+    , note : String
+    , workstream : String
+    , ready : Maybe Ready
+    }
+
+
+getLinear : (Result Error { enabled : Bool, catalog : Maybe LinearCatalog } -> msg) -> Cmd msg
+getLinear =
+    let
+        ref =
+            str "id"
+
+        nullableRef field =
+            D.field field (D.nullable ref) |> D.map (Maybe.withDefault "")
+
+        initiative =
+            D.map5 (\id name url parent lead -> { id = id, name = name, url = url, parent = parent, team = lead })
+                ref (str "name") (str "url") (nullableRef "parentInitiative") (nullableRef "leadTeam")
+
+        project =
+            D.map5 (\id name url teams initiatives -> { id = id, name = name, url = url, teams = teams, initiatives = initiatives })
+                ref (str "name") (str "url") (D.field "teams" (D.list ref)) (D.field "initiatives" (D.list ref))
+
+        team =
+            D.map4 (\id name key parent -> { id = id, name = name, key = key, parent = parent })
+                ref (str "name") (str "key") (nullableRef "parent")
+
+        issue =
+            D.succeed LinearIssue
+                |> andMap (str "identifier")
+                |> andMap (str "title")
+                |> andMap (str "url")
+                |> andMap (nullableRef "team")
+                |> andMap (nullableRef "project")
+                |> andMap (D.at [ "state", "name" ] D.string)
+                |> andMap (str "note")
+                |> andMap (str "workstream")
+                |> andMap (opt "ready" (D.map Just ready) Nothing)
+
+        catalog =
+            D.map5 LinearCatalog
+                (time "syncedAt")
+                (D.field "initiatives" (D.list initiative))
+                (D.field "projects" (D.list project))
+                (D.field "teams" (D.list team))
+                (D.field "issues" (D.list issue))
+    in
+    get "/v1/linear" (D.map2 (\enabled data -> { enabled = enabled, catalog = data }) (D.field "enabled" D.bool) (D.field "catalog" (D.nullable catalog)))
+
+
+getPhone : (Result Error (Maybe { url : String, qr : String }) -> msg) -> Cmd msg
+getPhone =
+    get "/v1/phone" (D.nullable (D.map2 (\url qr -> { url = url, qr = qr }) (str "url") (str "qr")))
 
 
 type alias Scope =

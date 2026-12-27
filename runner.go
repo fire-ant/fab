@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -45,14 +46,15 @@ func (b *Broker) Publish() {
 // agents it names, turning their settling into agent-settled events. It
 // stores state but makes no decisions.
 type Runner struct {
-	Store      *Store
-	Factory    Factory
-	Agents     Agents
-	Chief      chiefRuntime
-	chiefStart sync.Mutex // publish worker with accepted turn
-	chiefs     sync.Map   // conversation id -> current worker
-	Sessions   Sessions   // released when a workstream ends, if set
-	ReportsDir string
+	Store         *Store
+	Factory       Factory
+	Agents        Agents
+	Chief         chiefRuntime
+	chiefStart    sync.Mutex // publish worker with accepted turn
+	chiefs        sync.Map   // conversation id -> current worker
+	linearCatalog atomic.Pointer[linearCatalog]
+	Sessions      Sessions // released when a workstream ends, if set
+	ReportsDir    string
 	// AttachmentsDir keeps the images builders' pull request plans
 	// reference (attachments.go); empty: fab keeps none.
 	AttachmentsDir string

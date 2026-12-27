@@ -62,6 +62,8 @@ func Handler(st *Store, r *Runner) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/sessions", s.sessions)
 	mux.HandleFunc("GET /v1/models", s.models)
+	mux.HandleFunc("GET /v1/linear", s.needRunner(s.getLinearCatalog))
+	mux.HandleFunc("GET /v1/phone", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, nil) })
 
 	mux.HandleFunc("GET /v1/workstreams", s.needRunner(s.listWorkstreams))
 	mux.HandleFunc("POST /v1/workstreams", s.needRunner(s.createWorkstream))
@@ -193,6 +195,7 @@ func webHandlers(mux *http.ServeMux, web fs.FS, cursor func(context.Context) (in
 	mux.HandleFunc("GET /notes", page)
 	mux.HandleFunc("GET /scopes", page)
 	mux.HandleFunc("GET /findings", page)
+	mux.HandleFunc("GET /linear", page)
 	mux.HandleFunc("GET /sessions", page)
 	mux.HandleFunc("GET /usage", page)
 	mux.HandleFunc("GET /settings", page)

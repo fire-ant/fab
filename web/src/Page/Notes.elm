@@ -19,7 +19,6 @@ import Prose
 import Set exposing (Set)
 import Shared exposing (Shared)
 import Ui
-import Url.Builder as B
 
 
 type Source
@@ -1216,16 +1215,5 @@ start ctx n =
 
 startLink : Ready -> Html msg
 startLink r =
-    a [ class "btn btn-sm", href (startHref r), attribute "data-start" r.id, title "open Home's composer, prefilled" ]
+    a [ class "btn btn-sm", href (Api.startHref r), attribute "data-start" r.id, title "open Home's composer, prefilled" ]
         [ Ui.icon Icon.play, text "Start…" ]
-
-
-startHref : Ready -> String
-startHref r =
-    "/" ++ B.toQuery
-        [ B.string "start" r.id
-        , B.string "title" r.title
-        , B.string "brief" r.brief
-        , B.string "repos" (String.join "," r.repos)
-        , B.string "base" "main"
-        ]
