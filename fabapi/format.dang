@@ -49,6 +49,12 @@ let firstLine(t: String!, n: Int!): String! {
   clip(t.trimSpace.split("\n")[0] ?? "", n)
 }
 
+let linearIssueLine(row: Map[Decoded!]!): String! {
+  let assignee = obj(row, "assignee")
+  let owner = if (assignee == null) { "Unassigned" } else { JSON.encode(str(assignee!, "name")) }
+  [str(row, "identifier"), JSON.encode(firstLine(str(row, "title"), 160)), owner, str(row, "url")].join(" · ")
+}
+
 # Text with every line indented.
 let indent(t: String!, pad: String!): String! {
   t.trimSpace.split("\n").map { l => if (l.trimSpace == "") { "" } else { pad + l } }.join("\n")

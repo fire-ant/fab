@@ -63,6 +63,7 @@ func Handler(st *Store, r *Runner) http.Handler {
 	mux.HandleFunc("GET /v1/sessions", s.sessions)
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("GET /v1/linear", s.needRunner(s.getLinearCatalog))
+	mux.HandleFunc("GET /v1/linear/backlog", s.needRunner(s.getLinearBacklog))
 	mux.HandleFunc("GET /v1/phone", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, nil) })
 
 	mux.HandleFunc("GET /v1/workstreams", s.needRunner(s.listWorkstreams))

@@ -206,6 +206,7 @@ func (f hostRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) 
 
 func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 	var pages int
+	var backlogPages int
 	var broken bool
 	h := hostHTTP{client: &http.Client{Transport: hostRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Header.Get("Authorization") != "lin_api_fixture" {
@@ -225,6 +226,21 @@ func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 		body := `{"data":{"viewer":{"id":"viewer"}}}`
 		switch {
 		case strings.Contains(in.Query, "issues("):
+			if strings.Contains(string(in.Variables.Filter), `"eq":"backlog"`) {
+				if in.Variables.Archived || string(in.Variables.Filter) != `{"state":{"type":{"eq":"backlog"}},"team":{"key":{"in":["TEAM"]}}}` {
+					t.Fatalf("unexpected backlog filter: %s", in.Variables.Filter)
+				}
+				backlogPages++
+				if in.Variables.After == nil {
+					body = `{"data":{"connection":{"nodes":[{"id":"id-3","identifier":"TEAM-3","title":"Unassigned backlog","url":"https://linear.app/example/issue/TEAM-3","team":{"id":"team"},"state":{"name":"Icebox","type":"backlog"},"description":"Unassigned source"}],"pageInfo":{"endCursor":"backlog-page","hasNextPage":true}}}}`
+				} else {
+					if *in.Variables.After != "backlog-page" {
+						t.Fatal("backlog page did not use its cursor")
+					}
+					body = `{"data":{"connection":{"nodes":[{"id":"id-4","identifier":"TEAM-4","title":"Assigned backlog","url":"https://linear.app/example/issue/TEAM-4","team":{"id":"team"},"state":{"name":"Backlog","type":"backlog"},"assignee":{"name":"Teammate"}}],"pageInfo":{}}}}`
+				}
+				break
+			}
 			if strings.Contains(string(in.Variables.Filter), `"id":{"in":["id-1"]}`) {
 				if !in.Variables.Archived {
 					t.Fatal("linked workstreams should include archived Linear issues")
@@ -272,12 +288,12 @@ func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 	})}}
 	r := &Runner{Store: openTestStore(t)}
 	ctx := t.Context()
-	cfg := LinearConfig{APIKey: "lin_api_fixture", Teams: []string{"TEAM"}, Label: "Eligible"}
+	cfg := LinearConfig{APIKey: "lin_api_fixture", Teams: []string{"TEAM"}, Label: "Eligible", BacklogTeams: []string{"team"}}
 	if err := h.pollLinear(ctx, r, cfg); err != nil {
 		t.Fatal(err)
 	}
 	index, err := r.Store.NoteIndex(ctx)
-	if err != nil || pages != 2 || !index.Ready("inbox/linear/id-1") || !index.Ready("inbox/linear/id-2") {
+	if err != nil || pages != 2 || backlogPages != 2 || !index.Ready("inbox/linear/id-1") || !index.Ready("inbox/linear/id-2") {
 		t.Fatalf("expected both pages in the ready queue: %v", err)
 	}
 	handler := Handler(r.Store, r)
@@ -299,6 +315,24 @@ func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 	if len(project.Initiatives) != 2 || len(project.Teams) != 2 || issue.Ready == nil || issue.Project.ID != project.ID {
 		t.Fatalf("catalog links or ready task missing: %+v %+v", project, issue)
 	}
+	if len(initial.Issues) != 4 || initial.Issues[2].Ready != nil || initial.Issues[2].Note != "" || len(index.Notes) != 2 {
+		t.Fatalf("backlog should be visible without importing tasks: %+v", initial.Issues)
+	}
+	backlog := func(path string) *httptest.ResponseRecorder {
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, httptest.NewRequest("GET", "/v1/linear/backlog?team=TEAM"+path, nil))
+		return resp
+	}
+	if resp := backlog("&unassigned=1"); resp.Code != 200 || !strings.Contains(resp.Body.String(), `"identifier":"TEAM-3"`) ||
+		strings.Contains(resp.Body.String(), "TEAM-4") || strings.Contains(resp.Body.String(), "Unassigned source") {
+		t.Fatalf("unexpected backlog summary: %s", resp.Body)
+	}
+	if resp := backlog("&issue=TEAM-3"); resp.Code != 200 || !strings.Contains(resp.Body.String(), `"description":"Unassigned source"`) {
+		t.Fatalf("missing backlog detail: %s", resp.Body)
+	}
+	if resp := backlog("&issue=TEAM-1"); resp.Code != http.StatusNotFound {
+		t.Fatalf("backlog detail served an intake-only issue: %s", resp.Body)
+	}
 	if _, _, err := r.Store.CreateWorkstream(ctx, Workstream{ID: issue.Note, Title: issue.Title, Repo: "owner/repo", Base: "main"}); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +341,7 @@ func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 		UPDATE workstreams SET id = 'delivery/first' WHERE id = 'inbox/linear/id-1';`, issue.Note, "delivery/first"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.refreshLinearCatalog(ctx, r, cfg.APIKey, []linearSourceIssue{{linearIssue: initial.Issues[1]}}); err != nil {
+	if err := h.refreshLinearCatalog(ctx, r, cfg, []linearSourceIssue{{linearIssue: initial.Issues[1]}}); err != nil {
 		t.Fatal(err)
 	}
 	linked := fetch()
@@ -318,7 +352,7 @@ func TestLinearIntakePaginatesAndPreservesScope(t *testing.T) {
 	if err := h.pollLinear(ctx, r, cfg); err == nil {
 		t.Fatal("partial GraphQL errors should fail the catalog refresh")
 	}
-	if got := fetch(); !got.SyncedAt.Equal(linked.SyncedAt) || len(got.Issues) != 2 {
+	if got := fetch(); !got.SyncedAt.Equal(linked.SyncedAt) || len(got.Issues) != 4 {
 		t.Fatalf("failed refresh replaced the last good catalog: %+v", got)
 	}
 }

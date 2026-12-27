@@ -11,17 +11,23 @@ import (
 )
 
 type LinearConfig struct {
-	APIKey string `toml:"api_key"`
-	Teams  []string
-	Label  string
+	APIKey       string `toml:"api_key"`
+	Teams        []string
+	Label        string
+	BacklogTeams []string `toml:"backlog_teams"`
 }
 
 func (cfg LinearConfig) validate() error {
-	if cfg.APIKey == "" && (len(cfg.Teams) != 0 || cfg.Label != "") {
+	if cfg.APIKey == "" && (len(cfg.Teams) != 0 || cfg.Label != "" || len(cfg.BacklogTeams) != 0) {
 		return errors.New("Linear requires api_key")
 	}
 	if len(cfg.Teams) != 0 && strings.TrimSpace(cfg.Label) == "" {
 		return errors.New("Linear team intake requires a label for team work eligible for Fab")
+	}
+	for _, team := range cfg.BacklogTeams {
+		if team == "" || strings.TrimSpace(team) != team {
+			return errors.New("Linear backlog_teams must contain nonempty team keys")
+		}
 	}
 	return nil
 }
@@ -57,7 +63,7 @@ func (h hostHTTP) pollLinear(ctx context.Context, r *Runner, cfg LinearConfig) e
 			return fmt.Errorf("import Linear task: %w", err)
 		}
 	}
-	return h.refreshLinearCatalog(ctx, r, cfg.APIKey, issues)
+	return h.refreshLinearCatalog(ctx, r, cfg, issues)
 }
 
 func linearIntakeFilter(viewerID string, cfg LinearConfig) (*linear.IssueFilter, error) {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,7 +52,11 @@ type linearIssue struct {
 	Project    *linearRef `json:"project"`
 	State      struct {
 		Name string `json:"name"`
+		Type string `json:"type"`
 	} `json:"state"`
+	Assignee *struct {
+		Name string `json:"name"`
+	} `json:"assignee"`
 	Note       string     `json:"note,omitempty"`
 	Workstream string     `json:"workstream,omitempty"`
 	Ready      *ReadyTask `json:"ready,omitempty"`
@@ -63,11 +68,13 @@ type linearSourceIssue struct {
 }
 
 type linearCatalog struct {
-	SyncedAt    time.Time          `json:"syncedAt"`
-	Initiatives []linearInitiative `json:"initiatives"`
-	Projects    []linearProject    `json:"projects"`
-	Teams       []linearTeam       `json:"teams"`
-	Issues      []linearIssue      `json:"issues"`
+	SyncedAt            time.Time          `json:"syncedAt"`
+	Initiatives         []linearInitiative `json:"initiatives"`
+	Projects            []linearProject    `json:"projects"`
+	Teams               []linearTeam       `json:"teams"`
+	Issues              []linearIssue      `json:"issues"`
+	backlogTeams        []string
+	backlogDescriptions map[string]string
 }
 
 type linearPage[T any] struct {
@@ -158,7 +165,7 @@ func readLinearPage[T any](ctx context.Context, h hostHTTP, key, query string, v
 
 const linearIssuesQuery = `query FabIssues($after: String, $filter: IssueFilter!, $archived: Boolean!) {
 	connection: issues(first: 50, after: $after, filter: $filter, includeArchived: $archived) {
-		nodes { id identifier title url description state { name } team { id } project { id } }
+		nodes { id identifier title url description state { name type } assignee { name } team { id } project { id } }
 		pageInfo { hasNextPage endCursor }
 	}
 }`
@@ -215,7 +222,8 @@ const linearInitiativeProjectsQuery = `query FabInitiativeProjects($after: Strin
 	}
 }`
 
-func (h hostHTTP) refreshLinearCatalog(ctx context.Context, r *Runner, key string, eligible []linearSourceIssue) error {
+func (h hostHTTP) refreshLinearCatalog(ctx context.Context, r *Runner, cfg LinearConfig, eligible []linearSourceIssue) error {
+	key := cfg.APIKey
 	initiatives, err := linearConnection[linearInitiative](ctx, h, key, linearInitiativesQuery, nil)
 	if err != nil {
 		return fmt.Errorf("list Linear initiatives: %w", err)
@@ -236,14 +244,38 @@ func (h hostHTTP) refreshLinearCatalog(ctx context.Context, r *Runner, key strin
 		return err
 	}
 	issues := make([]linearIssue, 0, len(eligible))
-	found := make(map[string]bool, len(eligible))
+	found := make(map[string]int, len(eligible))
 	for _, item := range eligible {
+		found[item.ID] = len(issues)
 		issues = append(issues, item.linearIssue)
-		found[item.ID] = true
+	}
+	backlogTeams := slices.Clone(cfg.BacklogTeams)
+	for i, team := range backlogTeams {
+		backlogTeams[i] = strings.ToUpper(team)
+	}
+	backlog := map[string]string{}
+	if len(backlogTeams) > 0 {
+		filter := map[string]any{
+			"team":  map[string]any{"key": map[string]any{"in": backlogTeams}},
+			"state": map[string]any{"type": map[string]string{"eq": "backlog"}},
+		}
+		items, err := readLinearIssues(ctx, h, key, filter, false)
+		if err != nil {
+			return fmt.Errorf("review Linear backlog: %w", err)
+		}
+		for _, item := range items {
+			if i, exists := found[item.ID]; exists {
+				issues[i] = item.linearIssue
+			} else {
+				found[item.ID] = len(issues)
+				issues = append(issues, item.linearIssue)
+			}
+			backlog[item.ID] = item.Description
+		}
 	}
 	var linked []string
 	for id, path := range paths {
-		if path.Workstream && !found[id] {
+		if _, exists := found[id]; path.Workstream && !exists {
 			linked = append(linked, id)
 		}
 	}
@@ -258,7 +290,10 @@ func (h hostHTTP) refreshLinearCatalog(ctx context.Context, r *Runner, key strin
 		}
 	}
 	slices.SortFunc(issues, func(a, b linearIssue) int { return strings.Compare(a.Identifier, b.Identifier) })
-	r.linearCatalog.Store(&linearCatalog{time.Now().UTC(), initiatives, projects, teams, issues})
+	r.linearCatalog.Store(&linearCatalog{
+		SyncedAt: time.Now().UTC(), Initiatives: initiatives, Projects: projects, Teams: teams, Issues: issues,
+		backlogTeams: backlogTeams, backlogDescriptions: backlog,
+	})
 	return nil
 }
 
@@ -360,4 +395,60 @@ func (s *server) getLinearCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "catalog": out})
+}
+
+func (s *server) getLinearBacklog(w http.ResponseWriter, r *http.Request) {
+	snapshot := s.r.linearCatalog.Load()
+	if snapshot == nil || snapshot.SyncedAt.IsZero() {
+		httpError(w, http.StatusServiceUnavailable, errors.New("Linear catalog is not synced"))
+		return
+	}
+	query := r.URL.Query()
+	team := strings.ToUpper(strings.TrimSpace(query.Get("team")))
+	if !slices.Contains(snapshot.backlogTeams, team) {
+		httpError(w, http.StatusBadRequest, fmt.Errorf("select a configured Linear backlog team (%s)", strings.Join(snapshot.backlogTeams, ", ")))
+		return
+	}
+	offset, err := strconv.Atoi(query.Get("offset"))
+	if query.Has("offset") && (err != nil || offset < 0) {
+		httpError(w, http.StatusBadRequest, errors.New("offset must be a nonnegative integer"))
+		return
+	}
+	identifier := strings.TrimSpace(query.Get("issue"))
+	unassigned := query.Get("unassigned") == "1"
+	page := []linearIssue{}
+	total := 0
+	const pageSize = 20
+	teamID := ""
+	for _, entry := range snapshot.Teams {
+		if entry.Key == team {
+			teamID = entry.ID
+			break
+		}
+	}
+	for _, issue := range snapshot.Issues {
+		description, ok := snapshot.backlogDescriptions[issue.ID]
+		if !ok || issue.Team == nil || teamID == "" || issue.Team.ID != teamID {
+			continue
+		}
+		if identifier != "" {
+			if strings.EqualFold(issue.Identifier, identifier) {
+				writeJSON(w, http.StatusOK, map[string]any{"issue": issue, "description": description})
+				return
+			}
+			continue
+		}
+		if unassigned && issue.Assignee != nil {
+			continue
+		}
+		if total >= offset && len(page) < pageSize {
+			page = append(page, issue)
+		}
+		total++
+	}
+	if identifier != "" {
+		httpError(w, http.StatusNotFound, ErrNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"issues": page, "total": total, "more": total-offset > len(page)})
 }

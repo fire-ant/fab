@@ -2027,6 +2027,8 @@ type alias LinearIssue =
     , team : String
     , project : String
     , state : String
+    , stateType : String
+    , assignee : Maybe String
     , note : String
     , workstream : String
     , ready : Maybe Ready
@@ -2062,6 +2064,8 @@ getLinear =
                 |> andMap (nullableRef "team")
                 |> andMap (nullableRef "project")
                 |> andMap (D.at [ "state", "name" ] D.string)
+                |> andMap (opt "state" (str "type") "")
+                |> andMap (opt "assignee" (D.nullable (str "name")) Nothing)
                 |> andMap (str "note")
                 |> andMap (str "workstream")
                 |> andMap (opt "ready" (D.map Just ready) Nothing)

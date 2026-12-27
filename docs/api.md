@@ -35,6 +35,9 @@ curl -fsS "$api/brief?scope=fab&fold=decisions"
   `initiatives`, `projects`, `teams` and `issues`, with relationships by
   Linear ID. An issue may include a Fab `note` path, a `workstream` path
   or its `ready` task (the same shape as `GET /ready`).
+- `GET /linear/backlog?team=TEAM` lists a configured team's backlog, 20
+  issues at a time. Use `unassigned=1` to filter and `offset` to page.
+  Pass `issue=TEAM-123` with the team key to read one issue description.
 - `POST /workstreams` creates work (201, `workstream`), e.g. the following
   body. `base` defaults to `main`. Pick an available path or the TASK to
   adopt. Optional `stages` lists those to run, by default

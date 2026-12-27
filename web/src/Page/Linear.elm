@@ -17,6 +17,7 @@ type alias Model =
     , initiative : String
     , project : String
     , team : String
+    , issueView : String
     }
 
 
@@ -25,11 +26,12 @@ type Msg
     | Initiative String
     | Project String
     | Team String
+    | IssueView String
 
 
 init : ( Model, Cmd Msg )
 init =
-    ( { result = Nothing, initiative = "", project = "", team = "" }, reload )
+    ( { result = Nothing, initiative = "", project = "", team = "", issueView = "" }, reload )
 
 
 reload : Cmd Msg
@@ -51,6 +53,9 @@ update msg model =
 
         Team id ->
             { model | team = id }
+
+        IssueView choice ->
+            { model | issueView = choice }
 
 
 view : Shared -> Model -> { title : String, body : List (Html Msg) }
@@ -108,6 +113,7 @@ work shared model data =
         matching i =
             (model.team == "" || List.member model.team (branch teams i.team Set.empty))
                 && (model.project == "" || i.project == model.project)
+                && (model.issueView == "" || (i.stateType == "backlog" && (model.issueView /= "unassigned" || i.assignee == Nothing)))
 
         grouped =
             List.filter matching data.issues
@@ -137,13 +143,14 @@ work shared model data =
             [ filter "Initiative" Initiative model.initiative (List.map (\i -> ( i.id, hierarchyName initiatives i.id )) data.initiatives)
             , filter "Project" Project model.project (List.map (\p -> ( p.id, p.name )) projects)
             , filter "Team" Team model.team (List.map (\t -> ( t.id, hierarchyName teams t.id ++ " (" ++ t.key ++ ")" )) data.teams)
+            , filter "Issue view" IssueView model.issueView [ ( "backlog", "Backlog" ), ( "unassigned", "Unassigned backlog" ) ]
             ]
          , div [ class "hint" ] [ text ("Last synced " ++ When.local shared.clock.zone data.syncedAt) ]
          ]
             ++ projectRows
             ++ (if List.isEmpty other then [] else [ issueGroup "No visible project" "" [] other ])
             ++ (if List.isEmpty projectRows && List.isEmpty other then
-                    [ div [ class "empty" ] [ text "No eligible issues or linked workstreams match these filters." ] ]
+                    [ div [ class "empty" ] [ text "No issues match these filters." ] ]
 
                 else
                     []
@@ -209,6 +216,7 @@ issueRow issue =
             ]
         , div [ class "row" ]
             [ span [ class "hint" ] [ text issue.state ]
+            , Ui.when (issue.stateType == "backlog") (span [ class "hint" ] [ text (Maybe.withDefault "Unassigned" issue.assignee) ])
             , if issue.workstream /= "" then
                 a [ class "btn btn-sm", href (Api.wsHref issue.workstream) ] [ text "View workstream" ]
 

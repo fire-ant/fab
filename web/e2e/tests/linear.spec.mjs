@@ -31,6 +31,8 @@ test('filters the Linear hierarchy and opens the owner’s workstream composer',
         { ...issue('PIL-1', 'Roll out checks', delivery), ready: { id: 'inbox/linear/1', title: 'PIL-1 Roll out checks', brief: 'Verify the checks.', repos: [] } },
         { ...issue('PIL-2', 'Review delivery', delivery), workstream: 'delivery/review' },
         issue('PIL-3', 'Check tools', { id: 'internal' }),
+        { ...issue('PIL-4', 'Unassigned backlog', delivery), state: { name: 'Icebox', type: 'backlog' }, assignee: null },
+        { ...issue('PIL-5', 'Assigned backlog', delivery), state: { name: 'Backlog', type: 'backlog' }, assignee: { name: 'Teammate' } },
       ],
     },
   } }));
@@ -43,6 +45,13 @@ test('filters the Linear hierarchy and opens the owner’s workstream composer',
   await page.getByRole('combobox', { name: 'Initiative', exact: true }).selectOption('other');
   await expect(page.getByRole('link', { name: 'PIL-1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'PIL-3' })).toBeVisible();
+  const issueView = page.getByRole('combobox', { name: 'Issue view', exact: true });
+  await issueView.selectOption('backlog');
+  await expect(page.getByRole('link', { name: 'PIL-5' })).toBeVisible();
+  await issueView.selectOption('unassigned');
+  await expect(page.getByRole('link', { name: 'PIL-4' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'PIL-5' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Start…' })).toHaveCount(0);
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForSelector(`html[data-variant="${scheme}"]`);
@@ -50,6 +59,7 @@ test('filters the Linear hierarchy and opens the owner’s workstream composer',
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: `${screens}/linear-mobile.png`, animations: 'disabled' });
+  await issueView.selectOption('');
   await page.getByRole('link', { name: 'Start…' }).click();
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('PIL-1 Roll out checks');
   await expect(page.getByLabel('Repo', { exact: true })).toHaveValue('');

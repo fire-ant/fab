@@ -62,11 +62,12 @@ Use a read-only Linear personal API key. Add it to the private `--host-config` f
 api_key = "lin_api_..."
 teams = ["TEAM"]
 label = "Factory Ready"
+backlog_teams = ["TEAM"]
 ```
 
 Leave `teams` and `label` out for personal intake only. Imports are snapshots under `inbox/linear` keyed by issue UUID. Follow the source link for current scope before starting. Changes in Linear never overwrite Fab notes, recreate dismissed items, or start work automatically.
 
-Open **Linear** in Fab to filter eligible issues and linked workstreams by initiative, project, and team. The view refreshes from the same poll and follows shared projects, nested initiatives and subteams. **Start…** opens Fab's composer for an eligible task so you can review the brief and select a repository. Issues linked to existing workstreams remain visible when they leave intake, as long as the API key can still read them.
+Open **Linear** in Fab to filter issues and linked workstreams by initiative, project, and team. Set `backlog_teams` to show all backlog statuses for those teams, including unassigned issues. Choose **Unassigned backlog** in **Issue view** or ask the chief to review that team's backlog. Backlog review creates no TASKs. **Start…** opens Fab's composer for eligible intake so you can review the brief and select a repository. Linked issues remain visible after they leave intake, as long as the API key can still read them.
 
 ## Open Fab from a phone
 
