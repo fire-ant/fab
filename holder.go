@@ -573,9 +573,10 @@ type Holder struct {
 	Command []string // the session command, default DefaultSessionCommand
 	// HoldCommand runs a holder; HoldOptions.HoldArgs follow it. Default:
 	// this executable's `hold`.
-	HoldCommand []string
-	Dir         string // the workspace whose modules the sessions load
-	StateDir    string // holders' <name>.json and <name>.log
+	HoldCommand   []string
+	Dir           string            // the workspace whose modules the sessions load
+	StateDir      string            // holders' <name>.json and <name>.log
+	Subscriptions map[string]string // optional scope-to-Dagger-config mapping
 	// StartTimeout bounds how long a holder may take to report its session
 	// (loading workspace modules can be slow the first time).
 	StartTimeout time.Duration
@@ -703,7 +704,10 @@ func (h *Holder) spawn(ctx context.Context, name string) (*holderProc, error) {
 	// Not CommandContext: the holder outlives fab, let alone a request.
 	cmd := exec.Command(argv[0], args...)
 	cmd.Dir = h.Dir
-	cmd.Env = SessionEnv(os.Environ())
+	cmd.Env, err = subscriptionEnv(SessionEnv(os.Environ()), h.Subscriptions, name, h.Dir)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Stdout, cmd.Stderr = logf, logf
 	// Its own process session: a ^C to fab's terminal doesn't reach it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

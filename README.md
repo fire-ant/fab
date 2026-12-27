@@ -65,6 +65,7 @@ code and builders can push branches.
 ## Learn more
 
 - **How it works** in the app explains the model with an interactive example.
+- [Run with host subscriptions, AWS SSO, Slack, Linear, and Tailscale](docs/host-factory.md)
 - [Configure Dagger, GitHub, tools and approvals](docs/configuration.md)
 - [Restart, upgrade and troubleshoot Fab](docs/operations.md)
 - [Plan work with a chief, organize notes and steer a build](docs/workstreams.md)

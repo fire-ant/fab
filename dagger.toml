@@ -56,3 +56,8 @@ fab = "tcp://localhost:7070"
 # Contributor reads github.com even if GH_HOST points to Enterprise.
 # A missing login disables only GitHub inspection.
 githubToken = "cmd://gh auth token --hostname github.com 2>/dev/null || true"
+
+# Opt-in AWS tools for the factory checkout. A target repo can use the same
+# module in its own named build environment.
+[env.aws.modules.aws]
+source = "aws"

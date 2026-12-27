@@ -1,0 +1,48 @@
+"Run AWS CLI operations with a short-lived role from the operator's AWS SSO session."
+type Aws {
+  let credentials: Secret!
+  let ssoProfile: String!
+  let region: String!
+
+  new(credentials: Secret!, ssoProfile: String!, region: String!) {
+    self.credentials = credentials
+    self.ssoProfile = ssoProfile
+    self.region = region
+    self
+  }
+
+  "Request owner approval, then run a command with the configured AWS profile."
+  pub run(service: String!, operation: String!, args: [String!]! = []): String! @cache(policy: FunctionCachePolicy.NEVER) {
+    if (service.match(`^[a-z][a-z0-9-]*$`) == null or operation.match(`^[a-z][a-z0-9-]*$`) == null) {
+      raise "provide an AWS CLI service and operation"
+    }
+    if (["configure", "login", "logout", "sso", "sso-oidc"].contains(service)
+        or (service == "sts" and operation != "get-caller-identity")) {
+      raise "the configured SSO role only supports workload operations and STS caller identity"
+    }
+
+    let forbidden = ["--debug", "--endpoint-url", "--no-verify-ssl", "--ca-bundle", "--profile", "--region", "--cli-auto-prompt"]
+    if (args.any { arg =>
+      let flag = arg.split("=")[0]!
+      flag == "--" or (flag.match(`^--[a-z]`) != null and forbidden.any { option =>
+        option.split("").takeFirst(flag.length).join("") == flag
+      })
+    }) {
+      raise "AWS debugging, endpoint or authentication overrides are unavailable"
+    }
+
+    let command = [service, operation] + args
+    if (!prompt(message: "Run AWS CLI as " + ssoProfile + " in " + region + "?\n" + toString(command)).boolean(default: false)) {
+      raise "AWS operation declined"
+    }
+    container.from("public.ecr.aws/aws-cli/aws-cli:2.34.45@sha256:981a3a43de3e482f86385a8834232e440754326c2f4e159af17d2aa8707ff975")
+      .withEnvVariable("FAB_AWS_INVOCATION", Random.string)
+      .withEnvVariable("AWS_SHARED_CREDENTIALS_FILE", "/run/fab-aws-credentials")
+      .withEnvVariable("AWS_DEFAULT_REGION", region)
+      .withEnvVariable("AWS_EC2_METADATA_DISABLED", "true")
+      .withEnvVariable("AWS_CLI_AUTO_PROMPT", "off")
+      .withMountedSecret("/run/fab-aws-credentials", credentials)
+      .withExec(["aws", "--no-cli-pager", "--no-cli-auto-prompt", "--output", "json"] + command, disableDaggerInDagger: true)
+      .stdout
+  }
+}

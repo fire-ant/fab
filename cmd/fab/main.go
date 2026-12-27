@@ -30,6 +30,7 @@ import (
 
 const usage = `usage:
   fab serve [--listen 127.0.0.1:7070] [--workspace DIR] [--demo]   run the factory and serve HTTP
+  fab aws-credential-file PROFILE      export temporary SSO credentials to a Dagger secret
   fab index [--once] [--interval 30s]   sync the engine's sessions into the index
   fab probe [--same|--restart]          check agents are addressable across sessions (or outlive fab)
   fab hold --state-dir DIR WS [-- CMD...]   hold a workstream's session (serve starts these)
@@ -60,6 +61,8 @@ func main() {
 
 	var err error
 	switch cmd, args := os.Args[1], os.Args[2:]; cmd {
+	case "aws-credential-file":
+		err = awsCredentialFile(ctx, args, os.Stdout)
 	case "index":
 		err = index(ctx, args)
 	case "serve":
@@ -150,7 +153,32 @@ func serve(ctx context.Context, args []string) error {
 	prune := fs.Bool("prune-note-files", false, "remove orphan private note files before serving (back up fab.db and blobs together first)")
 	stopHolders := fs.Bool("stop-holders", false, "on shutdown, end every workstream session (their agents end with them) instead of leaving them for the next serve to reattach to")
 	grace := fs.Duration("grace", 8*time.Second, "on shutdown, how long steps in flight may take to finish (under `dagger api with-session`, keep it below its --cleanup-timeout, 10s by default, after which it kills fab)")
+	slackSocket := fs.String("slack-socket", "", "owner-only Unix socket for Slack events from a local bridge")
+	hostConfig := fs.String("host-config", "", "owner-only host integration TOML")
+	tailListen := fs.String("tailnet-listen", "", "separate loopback listener for Tailscale Serve")
+	tailHost := fs.String("tailnet-host", "", "exact HTTPS host served by Tailscale, including any port")
+	tailLogin := fs.String("tailnet-login", "", "Tailscale user login authorized to use the remote UI")
 	fs.Parse(args)
+
+	hostSettings, err := fab.LoadHostConfig(*hostConfig)
+	if err != nil {
+		return err
+	}
+	if *demo && *hostConfig != "" {
+		return errors.New("--host-config requires a live factory")
+	}
+	if *tailListen != "" {
+		localIP, _, listenErr := net.SplitHostPort(*listen)
+		proxyIP, _, proxyErr := net.SplitHostPort(*tailListen)
+		if listenErr != nil || proxyErr != nil || !net.ParseIP(localIP).IsLoopback() || !net.ParseIP(proxyIP).IsLoopback() {
+			return errors.New("Tailscale Serve requires both Fab listeners to bind to loopback addresses")
+		}
+		if *tailHost == "" || *tailLogin == "" {
+			return errors.New("--tailnet-host and --tailnet-login are required with --tailnet-listen")
+		}
+	} else if *tailHost != "" || *tailLogin != "" {
+		return errors.New("--tailnet-host and --tailnet-login require --tailnet-listen")
+	}
 
 	home, err := fabHome()
 	if err != nil {
@@ -168,6 +196,14 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer ln.Close()
+	var tail net.Listener
+	if *tailListen != "" {
+		tail, err = net.Listen("tcp", *tailListen)
+		if err != nil {
+			return err
+		}
+		defer tail.Close()
+	}
 	st, err := fab.OpenStore(filepath.Join(home, "fab.db"))
 	if err != nil {
 		return err
@@ -234,9 +270,10 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 		holder = &fab.Holder{
-			Command:  strings.Fields(*sessionCmd),
-			Dir:      dir,
-			StateDir: filepath.Join(home, "sessions"),
+			Command:       strings.Fields(*sessionCmd),
+			Dir:           dir,
+			StateDir:      filepath.Join(home, "sessions"),
+			Subscriptions: hostSettings.Subscriptions,
 		}
 		// Sessions an earlier serve left held: their agents are still
 		// live, and the waits on them resume from the ledger in Start.
@@ -297,7 +334,31 @@ func serve(ctx context.Context, args []string) error {
 	if host, _, err := net.SplitHostPort(*listen); err == nil && host != "" {
 		hosts = append(hosts, host)
 	}
-	srv := &http.Server{Addr: *listen, Handler: fab.AllowHosts(fab.Handler(st, r), hosts)}
+	handler := fab.Handler(st, r)
+	srv := &http.Server{Addr: *listen, Handler: fab.AllowHosts(handler, hosts)}
+	if tail != nil {
+		remote, err := fab.TailnetHandler(handler, *tailHost, *tailLogin)
+		if err != nil {
+			return err
+		}
+		proxy := &http.Server{Handler: remote, ReadHeaderTimeout: 5 * time.Second}
+		defer proxy.Close()
+		go func() {
+			log.Printf("serving Tailscale proxy backend on %s", tail.Addr())
+			if err := proxy.Serve(tail); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("Tailscale proxy backend: %v", err)
+			}
+		}()
+	}
+	if *slackSocket != "" {
+		stopSlack, err := fab.ServeSlackIntake(*slackSocket, r)
+		if err != nil {
+			return err
+		}
+		defer stopSlack()
+	}
+	stopIntegrations := fab.StartHostIntegrations(ctx, r, hostSettings)
+	defer stopIntegrations()
 	cancelled, err := serveHTTP(ctx, srv, ln, r, *grace)
 	if err != nil {
 		return err
@@ -706,6 +767,7 @@ func probePrompts(ctx context.Context) error {
 
 	// A yes/no whose asker gives up: canceled, and so recorded.
 	actx, stop := context.WithCancel(ctx)
+	defer stop()
 	asked = ask(actx, `{ prompt(message: "Proceed?") { boolean(default: false) } }`, nil)
 	if p, err = await("the boolean prompt", byMessage("Proceed?"), false); err != nil {
 		return err
