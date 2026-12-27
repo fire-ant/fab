@@ -146,7 +146,7 @@ func (p *webPush) send(ctx context.Context, stored string, payload []byte, topic
 	}
 	resp, err := webpush.SendNotificationWithContext(ctx, payload, &sub, &webpush.Options{
 		HTTPClient: p.client, Subscriber: p.origin, VAPIDPublicKey: p.public, VAPIDPrivateKey: p.private,
-		TTL: 3600, Topic: topic,
+		TTL: 3600, Topic: base64.RawURLEncoding.EncodeToString([]byte(topic)),
 	})
 	if err != nil {
 		return errors.New("could not contact the web push service")

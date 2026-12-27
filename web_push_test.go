@@ -58,6 +58,10 @@ func TestWebPushRegistrationAndDelivery(t *testing.T) {
 		if req.URL.String() != sub.Endpoint || req.Header.Get("Content-Encoding") != "aes128gcm" || req.Header.Get("Authorization") == "" {
 			t.Fatal("expected encrypted, authenticated Web Push to the registered endpoint")
 		}
+		topic, err := base64.RawURLEncoding.DecodeString(req.Header.Get("Topic"))
+		if err != nil || string(topic) != "fab-attention" {
+			t.Fatalf("invalid Web Push grouping header: %v", err)
+		}
 		return &http.Response{StatusCode: providerStatus, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
 	if _, err := r.PutNote(ctx, NoteInput{ID: "work", Kind: "TASK", Text: "Review changes"}); err != nil {
